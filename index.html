@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lift Log</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lift Log">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1d57b4">
+<link rel="manifest" href='data:application/manifest+json,{"name":"Four%20Day%20Lift%20Log","short_name":"Lift%20Log","display":"standalone","start_url":".","background_color":"%230e131a","theme_color":"%231d57b4"}'>
+<style>
+/* Layout: one 640px column. Sticky header holds the week strip and day tabs; each day is a stack of exercise cards with inline log inputs; a rest timer docks to the bottom edge. */
+:root{
+  --bg:#f1f3f7; --surface:#ffffff; --fg:#19202b; --muted:#5c6776; --line:#d6dce5; --soft:#e4ecf8;
+  --accent:#1d57b4; --accent-fg:#ffffff;
+  --good:#1f7a4d; --good-fg:#ffffff; --stall:#b63030;
+  --display:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --body:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color-scheme:light;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0e131a; --surface:#161c25; --fg:#e6eaf0; --muted:#97a2b2; --line:#283240; --soft:#1b2a40;
+    --accent:#6f9ef5; --accent-fg:#0e131a;
+    --good:#4fc283; --good-fg:#0e131a; --stall:#f27373;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+html{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.4;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+h1,h2,h3{font-family:var(--display);font-stretch:condensed;text-wrap:balance;margin:0;line-height:1.1}
+p{margin:0}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+.inner,.wrap{max-width:640px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.inner{padding-block:10px 0;display:flex;flex-direction:column;gap:8px}
+.wrap{padding-block:16px 110px;display:flex;flex-direction:column;gap:16px}
+.brand{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.brand h1{font-size:22px;font-weight:800;letter-spacing:.01em;text-transform:uppercase}
+.brand .sub{font-size:13px;color:var(--muted);white-space:nowrap}
+.week{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.week .lbl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-right:2px}
+.chip{font-family:var(--display);font-stretch:condensed;font-weight:600;font-size:13px;text-transform:uppercase;letter-spacing:.03em;padding:2px 9px;border:1px solid var(--line);border-radius:999px;color:var(--muted);background:var(--surface)}
+.chip.done{background:var(--good);border-color:var(--good);color:var(--good-fg)}
+.tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin:0 -4px}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:1 0 auto;min-height:42px;padding:0 8px;font-family:var(--display);font-stretch:condensed;font-weight:700;font-size:15px;letter-spacing:.03em;text-transform:uppercase;border:0;background:none;color:var(--muted);border-bottom:3px solid transparent;border-radius:0}
+.tab[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+
+.view{display:flex;flex-direction:column;gap:14px}
+.dayhead h2{font-size:28px;font-weight:800;text-transform:uppercase}
+.dayhead .meta{color:var(--muted);font-size:14px;margin-top:2px}
+.note{font-size:14px;color:var(--muted);padding:10px 12px;background:var(--soft);border-radius:8px}
+
+.ex{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.ex-head{display:flex;gap:10px;align-items:flex-start}
+.num{flex:0 0 30px;height:30px;border-radius:50%;border:3px solid var(--accent);color:var(--accent);font-family:var(--display);font-weight:800;font-size:14px;display:grid;place-items:center;margin-top:2px}
+.ex-title{flex:1 1 auto;min-width:0}
+.ex-title h3{font-size:19px;font-weight:700}
+.rx{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:2px}
+.restbtn{flex:0 0 auto;min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--fg);font-family:var(--display);font-stretch:condensed;font-weight:700;font-size:14px;letter-spacing:.03em;text-transform:uppercase;white-space:nowrap}
+.cue{font-size:14px;color:var(--muted)}
+.lines{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:15px;font-variant-numeric:tabular-nums}
+.lines .k{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding-top:3px}
+.lines .v{min-width:0}
+.v.load{color:var(--accent);font-weight:600}
+.v.stall{color:var(--stall);font-weight:600}
+.v.first{color:var(--muted)}
+.log{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+.fld{flex:1 1 50px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.fld.w{flex:1.5 1 72px}
+.fld span{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fld input,.fld select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-size:17px;font-variant-numeric:tabular-nums;padding:0 6px;text-align:center}
+.fld input::-webkit-outer-spin-button,.fld input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.fld input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.save{flex:1 1 100%;min-height:44px;border:0;border-radius:6px;background:var(--accent);color:var(--accent-fg);font-family:var(--display);font-stretch:condensed;font-weight:800;font-size:17px;letter-spacing:.04em;text-transform:uppercase}
+.save.ok{background:var(--good);color:var(--good-fg)}
+.hist summary{font-size:13px;color:var(--muted);cursor:pointer;letter-spacing:.06em;text-transform:uppercase}
+.hist ol{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:14px;font-variant-numeric:tabular-nums}
+.hist li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:4px}
+.hist li .del{border:0;background:none;color:var(--muted);font-size:18px;line-height:1;padding:4px 6px}
+.hist .empty{color:var(--muted);font-size:14px;margin-top:6px}
+
+.rules{display:flex;flex-direction:column;gap:14px}
+.rules section{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.rules h3{font-size:19px;font-weight:700;text-transform:uppercase;letter-spacing:.02em}
+.rules ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:15px}
+.rules p{font-size:15px}
+.rules b{font-weight:600}
+.backup{display:flex;flex-direction:column;gap:8px}
+.backup textarea{width:100%;min-height:72px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:13px ui-monospace,Menlo,Consolas,monospace;padding:8px;resize:vertical}
+.backup .row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{min-height:44px;padding:0 14px;border:1px solid var(--accent);border-radius:6px;background:none;color:var(--accent);font-family:var(--display);font-stretch:condensed;font-weight:700;font-size:15px;letter-spacing:.03em;text-transform:uppercase;flex:1 1 auto}
+.btn.fill{background:var(--accent);color:var(--accent-fg)}
+.msg{font-size:14px;color:var(--muted)}
+.foot{font-size:13px;color:var(--muted);text-align:center}
+
+.timer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--accent);color:var(--accent-fg);display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.timer .t{font-family:var(--display);font-stretch:condensed;font-weight:800;font-size:34px;font-variant-numeric:tabular-nums;line-height:1}
+.timer .for{font-size:14px;opacity:.9}
+.timer button{min-height:40px;padding:0 14px;border:2px solid var(--accent-fg);border-radius:999px;background:none;color:var(--accent-fg);font-family:var(--display);font-stretch:condensed;font-weight:700;font-size:15px;text-transform:uppercase;letter-spacing:.04em}
+.timer.go{background:var(--good);color:var(--good-fg)}
+.timer.go button{border-color:var(--good-fg);color:var(--good-fg)}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="inner">
+    <div class="brand">
+      <h1>Four Day Lift Log</h1>
+      <span class="sub" id="sub">Loading</span>
+    </div>
+    <div class="week" id="week" aria-label="This week"></div>
+    <nav class="tabs" role="tablist" id="tabs"></nav>
+  </div>
+</header>
+
+<main class="wrap" id="main"></main>
+
+<div class="timer" id="timer" hidden>
+  <div><div class="t" id="tval">2:00</div><div class="for" id="tfor">Rest</div></div>
+  <button type="button" id="tstop">Stop</button>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+var DAYS=[
+{id:"upper-a",name:"Upper A",when:"Monday",focus:"chest and back strength",mins:55,
+ note:"Warm up on the bench only: empty bar for 8, then about 50% for 5, 70% for 3, 85% for 1 or 2. Later lifts get one light set or none.",
+ ex:[
+ {id:"ua_bench",n:"Barbell bench press",sets:3,lo:5,hi:8,rest:"2–3 min",restS:150,rir:"RIR 2",rirN:2,step:2.5,unit:"kg",cue:"Set the safeties or stay two reps short. Touch the chest and press back up without a bounce."},
+ {id:"ua_csrow",n:"Chest-supported dumbbell row",sets:3,lo:8,hi:12,rest:"2 min",restS:120,rir:"RIR 1–2",rirN:2,step:2,unit:"kg/hand",cue:"Incline bench at 30–45°, chest on the pad. Let the shoulder blades stretch forward at the bottom."},
+ {id:"ua_incdb",n:"Low-incline dumbbell press",sets:2,lo:8,hi:12,rest:"2 min",restS:120,rir:"RIR 1–2",rirN:2,step:2,unit:"kg/hand",cue:"Bench at 30–45°. Lower until the dumbbells sit beside the chest with a clear stretch."},
+ {id:"ua_pulldown",n:"Cable lat pulldown",sets:3,lo:10,hi:15,rest:"90 s",restS:90,rir:"RIR 1–2",rirN:2,step:2.5,unit:"kg",cue:"Kneeling or seated at the column, bar attachment. Full stretch at the top, elbows drive down to the sides."},
+ {id:"ua_latraise",n:"Dumbbell lateral raise",sets:3,lo:12,hi:20,rest:"60–90 s",restS:75,rir:"RIR 1–2, last set 0–1",rirN:1,step:1,unit:"kg/hand",cue:"Slight forward lean, lead with the elbows, stop at shoulder height. Reps first, weight rarely."},
+ {id:"ua_ezcurl",n:"EZ-bar curl",sets:3,lo:8,hi:12,rest:"superset",restS:75,rir:"RIR 1–2, last set 0–1",rirN:1,step:2.5,unit:"kg",cue:"Lower to full elbow extension, no hip swing. Superset with 7: one set here, rest 60–90 s, one set there."},
+ {id:"ua_ohtri",n:"Overhead cable triceps extension",sets:3,lo:10,hi:15,rest:"60–90 s",restS:75,rir:"RIR 1–2, last set 0–1",rirN:1,step:2.5,unit:"kg",cue:"Rope, facing away from the stack. Hands go deep behind the head, ribs down."}
+]},
+{id:"lower-a",name:"Lower A",when:"Tuesday",focus:"hinge and single leg",mins:45,
+ note:"Warm up on the RDL only: empty bar for 8, then about 50% for 5, 70% for 3, 85% for 1 or 2.",
+ ex:[
+ {id:"la_rdl",n:"Barbell Romanian deadlift",sets:3,lo:6,hi:10,rest:"2–3 min",restS:150,rir:"RIR 2",rirN:2,step:5,unit:"kg",cue:"Deadlift rep 1 off the floor. Hips back, bar on the thighs, stop when the hips stop moving back."},
+ {id:"la_bss",n:"Dumbbell Bulgarian split squat",sets:3,lo:6,hi:10,per:"per leg",rest:"2 min",restS:120,rir:"RIR 2",rirN:2,step:2,unit:"kg/hand",cue:"Low bench, front foot close, upright torso, knee forward, deep. Rest 30–60 s between legs. If you hate it, use dumbbell reverse lunges."},
+ {id:"la_legcurl",n:"Seated cable leg curl",sets:3,lo:10,hi:15,rest:"90 s",restS:90,rir:"RIR 1, last set 0–1",rirN:1,step:2.5,unit:"kg",cue:"Ankle strap. Sit facing the column with the hips flexed so the hamstrings work stretched."},
+ {id:"la_calf",n:"Standing single-leg calf raise",sets:3,lo:8,hi:15,per:"per leg",rest:"60 s",restS:60,rir:"RIR 1, last set 0–1",rirN:1,step:2,unit:"kg",cue:"Dumbbell in one hand, on a step. Pause 1–2 s at the deepest stretch, no bouncing."}
+]},
+{id:"upper-b",name:"Upper B",when:"Thursday",focus:"upper chest and lats",mins:55,
+ note:"Warm up on the incline press only: light dumbbells for 8, then about 50% for 5, 70% for 3, 85% for 1 or 2.",
+ ex:[
+ {id:"ub_incdb",n:"Low-incline dumbbell press",sets:3,lo:6,hi:10,rest:"2–3 min",restS:150,rir:"RIR 2",rirN:2,step:2,unit:"kg/hand",cue:"Heavier day for this lift. Same 30–45° bench, same deep stretch at the bottom."},
+ {id:"ub_dbrow",n:"Single-arm dumbbell row",sets:3,lo:8,hi:12,per:"per side",rest:"90 s",restS:90,rir:"RIR 1–2",rirN:2,step:2,unit:"kg",cue:"Hand and knee on the bench. Sweep the elbow back toward the hip."},
+ {id:"ub_sapull",n:"Single-arm cable pulldown",sets:3,lo:10,hi:15,per:"per side",rest:"90 s",restS:90,rir:"RIR 1–2",rirN:2,step:2.5,unit:"kg",cue:"Half-kneeling with a D-handle. Big stretch overhead, pull the elbow to the hip."},
+ {id:"ub_fly",n:"Cable fly",sets:2,lo:12,hi:20,rest:"90 s",restS:90,rir:"RIR 1, last set 0–1",rirN:1,step:2.5,unit:"kg",cue:"Handles at shoulder height or low to high. Emphasise the stretch, not the squeeze."},
+ {id:"ub_cablelat",n:"Cable lateral raise",sets:3,lo:12,hi:20,per:"per side",rest:"superset",restS:75,rir:"RIR 1–2, last set 0–1",rirN:1,step:2.5,unit:"kg",cue:"Pulley at hand height, single arm. Superset with 6."},
+ {id:"ub_facepull",n:"Rope face pull",sets:2,lo:15,hi:20,rest:"60–90 s",restS:75,rir:"RIR 1–2",rirN:2,step:2.5,unit:"kg",cue:"Pull the rope to the forehead with the elbows high. A cable reverse fly is the swap."},
+ {id:"ub_inccurl",n:"Incline dumbbell curl",sets:3,lo:10,hi:15,rest:"superset",restS:75,rir:"RIR 1–2, last set 0–1",rirN:1,step:2,unit:"kg/hand",cue:"Bench at 45–60°, arms hang behind the torso for the stretch. Superset with 8."},
+ {id:"ub_pushdown",n:"Cable triceps pushdown",sets:3,lo:10,hi:20,rest:"60–90 s",restS:75,rir:"RIR 1–2, last set 0–1",rirN:1,step:2.5,unit:"kg",cue:"Rope or bar. The easiest triceps move to recover from."}
+]},
+{id:"lower-b",name:"Lower B",when:"Friday",focus:"squat and glutes",mins:45,
+ note:"Warm up on the goblet squat only: a light bell for 8, then one set at about 70% for 5.",
+ ex:[
+ {id:"lb_goblet",n:"Goblet squat, heels raised",sets:4,lo:8,hi:15,rest:"2 min",restS:120,rir:"RIR 1–2",rirN:2,step:2,unit:"kg",cue:"Heels on small plates, full depth. When the heaviest bell is easy for 15, switch to a double-dumbbell front-rack squat."},
+ {id:"lb_hip",n:"Barbell hip thrust",sets:3,lo:8,hi:12,rest:"2 min",restS:120,rir:"RIR 1–2",rirN:2,step:5,unit:"kg",cue:"Back on the bench, pad the bar, roll it over the hips from the floor. Chin tucked, full lockout."},
+ {id:"lb_dbrdl",n:"Dumbbell Romanian deadlift",sets:3,lo:10,hi:12,rest:"90 s",restS:90,rir:"RIR 1–2",rirN:2,step:2,unit:"kg/hand",cue:"Second hamstring slot. A single-leg cable curl is the swap if that feels better."},
+ {id:"lb_calf",n:"Standing calf raise, both legs",sets:3,lo:10,hi:15,rest:"60 s",restS:60,rir:"RIR 1, last set 0–1",rirN:1,step:2,unit:"kg/hand",cue:"Heavy dumbbells, deep stretch. Finish the last set with bottom-half partials."}
+]}
+];
+var VIEWS=DAYS.map(function(d){return d.id}).concat(["rules"]);
+var EX={}; DAYS.forEach(function(d){d.ex.forEach(function(e){e.day=d.id;EX[e.id]=e})});
+
+var hist={};        // exId -> [{d,w,r:[],rir}]
+var LS_KEY="fourdayliftlog.v1";
+
+function pad(n){return (n<10?"0":"")+n}
+function fmtDate(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
+function today(){return fmtDate(new Date())}
+function weekStart(){var d=new Date();var off=(d.getDay()+6)%7;d.setDate(d.getDate()-off);return fmtDate(d)}
+function round2(x){return Math.round(x*100)/100}
+function roundStep(x,step){return round2(Math.round(x/step)*step)}
+function sum(a){return a.reduce(function(p,c){return p+c},0)}
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function byId(id){return document.getElementById(id)}
+
+/* ---------- storage (this phone only) ---------- */
+function validEntry(en){return en&&typeof en.d==="string"&&typeof en.w==="number"&&Array.isArray(en.r)&&en.r.every(function(x){return typeof x==="number"})}
+function cleanHist(obj){
+  var out={};
+  if(!obj||typeof obj!=="object")return out;
+  Object.keys(obj).forEach(function(k){if(EX[k]&&Array.isArray(obj[k])){var es=obj[k].filter(validEntry);if(es.length)out[k]=es}});
+  return out;
+}
+function loadLocal(){try{var raw=localStorage.getItem(LS_KEY);hist=cleanHist(raw?JSON.parse(raw):{})}catch(e){hist={}}}
+function saveLocal(){try{localStorage.setItem(LS_KEY,JSON.stringify(hist));return true}catch(e){return false}}
+function setSub(){
+  var sessions={};
+  Object.keys(hist).forEach(function(id){(hist[id]||[]).forEach(function(en){sessions[en.d+"|"+(EX[id]?EX[id].day:"")]=1})});
+  var n=Object.keys(sessions).length;
+  byId("sub").textContent=(n===1?"1 session":n+" sessions")+" · on this phone";
+}
+
+/* ---------- progression logic ---------- */
+function unitWord(ex){return ex.unit==="kg/hand"?"kg per hand":"kg"}
+function nextFor(ex,es){
+  if(!es.length)return{s:"first",t:"First session: find a weight you can do for "+ex.lo+"–"+(ex.lo+2)+" reps with "+ex.rirN+" left in the tank."};
+  var L=es[es.length-1];
+  var allTop=L.r.length>=ex.sets&&L.r.every(function(x){return x>=ex.hi});
+  if(allTop){var w=round2(L.w+ex.step);return{s:"load",t:"Add "+ex.step+" "+unitWord(ex)+": "+w+" "+ex.unit+" × "+ex.lo+"+ on every set.",w:w}}
+  if(es.length>=3){
+    var A=es[es.length-3];
+    var progressed=L.w>A.w||(L.w===A.w&&sum(L.r)>sum(A.r));
+    if(!progressed){var dw=roundStep(L.w*0.925,ex.step===1?0.5:ex.step);return{s:"stall",t:"No rise in 3 sessions. Check sleep and protein first, then drop to about "+dw+" "+ex.unit+" and rebuild the reps.",w:L.w}}
+  }
+  return{s:"reps",t:"Same "+L.w+" "+ex.unit+". Beat "+L.r.join(", ")+". Aim for "+ex.hi+" on every set; one more rep on the weakest set counts.",w:L.w};
+}
+function lastText(ex,es){
+  if(!es.length)return"No log yet";
+  var L=es[es.length-1];
+  return L.w+" "+ex.unit+" × "+L.r.join(", ")+(L.rir!=null?" @"+L.rir:"")+" · "+L.d;
+}
+
+/* ---------- rendering ---------- */
+function buildTabs(){
+  var tabs=byId("tabs");
+  VIEWS.forEach(function(v){
+    var b=el("button","tab",v==="rules"?"Rules":DAYS.filter(function(d){return d.id===v})[0].name);
+    b.type="button";b.setAttribute("role","tab");b.dataset.view=v;b.id="tab-"+v;
+    b.addEventListener("click",function(){location.hash="#"+v});
+    tabs.appendChild(b);
+  });
+}
+function buildDays(){
+  var main=byId("main");
+  DAYS.forEach(function(d){
+    var v=el("section","view");v.id="view-"+d.id;v.hidden=true;v.setAttribute("role","tabpanel");
+    var head=el("div","dayhead");
+    head.appendChild(el("h2",null,d.name));
+    head.appendChild(el("p","meta",d.when+" · "+d.focus+" · about "+d.mins+" min"));
+    v.appendChild(head);
+    v.appendChild(el("p","note",d.note));
+    d.ex.forEach(function(ex,i){v.appendChild(buildEx(ex,i+1))});
+    main.appendChild(v);
+  });
+  var r=el("section","view rules");r.id="view-rules";r.hidden=true;r.setAttribute("role","tabpanel");
+  r.innerHTML=RULES_HTML;
+  r.appendChild(buildBackup());
+  main.appendChild(r);
+  main.appendChild(el("p","foot","Built from the Simple progressive weekly gym routine report, 26 November 2026. A log line reads weight × reps per set @ reps in reserve on the last set."));
+}
+function buildEx(ex,n){
+  var a=el("article","ex");a.id="ex-"+ex.id;
+  var head=el("div","ex-head");
+  head.appendChild(el("span","num",String(n)));
+  var t=el("div","ex-title");
+  t.appendChild(el("h3",null,ex.n));
+  t.appendChild(el("div","rx",ex.sets+" × "+ex.lo+"–"+ex.hi+(ex.per?" "+ex.per:"")+" · rest "+ex.rest+" · "+ex.rir));
+  head.appendChild(t);
+  var rb=el("button","restbtn","Rest "+fmtSecs(ex.restS));rb.type="button";rb.id="rest-"+ex.id;
+  rb.addEventListener("click",function(){startRest(ex)});
+  head.appendChild(rb);
+  a.appendChild(head);
+  a.appendChild(el("p","cue",ex.cue));
+  var lines=el("div","lines");
+  lines.appendChild(el("span","k","Last"));var lv=el("span","v");lv.id="last-"+ex.id;lines.appendChild(lv);
+  lines.appendChild(el("span","k","Next"));var nv=el("span","v");nv.id="next-"+ex.id;lines.appendChild(nv);
+  a.appendChild(lines);
+  var f=el("form","log");f.id="f-"+ex.id;f.setAttribute("novalidate","");
+  f.appendChild(field("w-"+ex.id,ex.unit,"decimal","0.5",true));
+  for(var i=0;i<ex.sets;i++){f.appendChild(field("r-"+ex.id+"-"+i,"Set "+(i+1),"numeric","1",false))}
+  var sl=el("label","fld");sl.appendChild(el("span",null,"RIR"));
+  var sel=document.createElement("select");sel.id="rir-"+ex.id;
+  [0,1,2,3,4].forEach(function(x){var o=document.createElement("option");o.value=String(x);o.textContent=String(x);if(x===ex.rirN)o.selected=true;sel.appendChild(o)});
+  sl.appendChild(sel);f.appendChild(sl);
+  var sb=el("button","save","Save");sb.type="submit";sb.id="save-"+ex.id;f.appendChild(sb);
+  f.addEventListener("submit",function(ev){ev.preventDefault();onSave(ex)});
+  f.addEventListener("input",function(ev){if(ev.target&&ev.target.tagName==="INPUT")ev.target.dataset.dirty="1"});
+  a.appendChild(f);
+  var h=el("details","hist");h.appendChild(el("summary",null,"History"));
+  var ol=document.createElement("ol");ol.id="h-"+ex.id;h.appendChild(ol);
+  var emp=el("p","empty","Nothing logged yet.");emp.id="he-"+ex.id;h.appendChild(emp);
+  a.appendChild(h);
+  return a;
+}
+function field(id,label,mode,step,wide){
+  var l=el("label","fld"+(wide?" w":""));l.appendChild(el("span",null,label));
+  var i=document.createElement("input");i.type="number";i.id=id;i.setAttribute("inputmode",mode);i.step=step;i.min="0";
+  l.appendChild(i);return l;
+}
+function fmtSecs(s){var m=Math.floor(s/60),r=s%60;return m+":"+pad(r)}
+
+function buildBackup(){
+  var s=el("section","backup");
+  s.appendChild(el("h3",null,"Backup"));
+  s.appendChild(el("p",null,"The log lives only on this phone. Copy it now and then into a note, and paste it back here to restore."));
+  var ta=document.createElement("textarea");ta.id="backup-text";ta.setAttribute("aria-label","Backup text");ta.placeholder="Paste a saved backup here to restore it.";
+  var row=el("div","row");
+  var copy=el("button","btn fill","Copy log");copy.type="button";copy.id="backup-copy";
+  var restore=el("button","btn","Restore from text");restore.type="button";restore.id="backup-restore";
+  var msg=el("p","msg","");msg.id="backup-msg";
+  copy.addEventListener("click",function(){
+    var text=JSON.stringify(hist);ta.value=text;
+    function fallback(){ta.focus();ta.select();try{document.execCommand("copy");msg.textContent="Copied. Paste it into a note to keep it."}catch(e){msg.textContent="Select the text above and copy it."}}
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){msg.textContent="Copied. Paste it into a note to keep it."},fallback)}else{fallback()}
+  });
+  restore.addEventListener("click",function(){
+    var parsed=null;
+    try{parsed=JSON.parse(ta.value)}catch(e){msg.textContent="That is not a backup this page made. Paste the whole text, including the braces.";return}
+    var next=cleanHist(parsed);var n=Object.keys(next).length;
+    if(!n){msg.textContent="No log entries found in that text.";return}
+    hist=next;saveLocal();refreshAll();msg.textContent="Restored "+n+" exercise histories.";
+  });
+  row.appendChild(copy);row.appendChild(restore);
+  s.appendChild(ta);s.appendChild(row);s.appendChild(msg);
+  return s;
+}
+
+function refreshEx(ex){
+  var es=hist[ex.id]||[];
+  byId("last-"+ex.id).textContent=lastText(ex,es);
+  var nx=nextFor(ex,es);
+  var nv=byId("next-"+ex.id);nv.textContent=nx.t;nv.className="v "+nx.s;
+  var w=byId("w-"+ex.id);
+  if(!w.dataset.dirty&&nx.w!=null&&w.value==="")w.value=String(nx.w);
+  var ol=byId("h-"+ex.id);while(ol.firstChild)ol.removeChild(ol.firstChild);
+  es.slice(-8).reverse().forEach(function(en){
+    var li=document.createElement("li");
+    li.appendChild(el("span",null,en.d+" · "+en.w+" "+ex.unit+" × "+en.r.join(", ")+(en.rir!=null?" @"+en.rir:"")));
+    var del=el("button","del","×");del.type="button";del.setAttribute("aria-label","Delete entry from "+en.d);
+    del.addEventListener("click",function(){onDelete(ex,en)});
+    li.appendChild(del);ol.appendChild(li);
+  });
+  byId("he-"+ex.id).hidden=es.length>0;
+}
+function dayDone(d,ws){return d.ex.some(function(ex){return (hist[ex.id]||[]).some(function(en){return en.d>=ws})})}
+function refreshWeek(){
+  var ws=weekStart();var wrap=byId("week");while(wrap.firstChild)wrap.removeChild(wrap.firstChild);
+  wrap.appendChild(el("span","lbl","This week"));
+  DAYS.forEach(function(d){
+    var done=dayDone(d,ws);
+    var c=el("span","chip"+(done?" done":""),d.name);c.title=done?"Logged this week":"Not yet this week";
+    wrap.appendChild(c);
+  });
+}
+function refreshAll(){
+  DAYS.forEach(function(d){d.ex.forEach(refreshEx)});
+  refreshWeek();setSub();
+}
+
+/* ---------- actions ---------- */
+function onSave(ex){
+  var w=parseFloat(byId("w-"+ex.id).value);
+  var reps=[];
+  for(var i=0;i<ex.sets;i++){var v=byId("r-"+ex.id+"-"+i).value;if(v!=="")reps.push(Math.max(0,Math.round(parseFloat(v))))}
+  var btn=byId("save-"+ex.id);
+  if(isNaN(w)||!reps.length){flash(btn,"Add weight and reps",false);return}
+  var rir=parseInt(byId("rir-"+ex.id).value,10);
+  var entry={d:today(),w:round2(w),r:reps,rir:isNaN(rir)?null:rir};
+  var es=(hist[ex.id]||[]).filter(function(en){return en.d!==entry.d});
+  es.push(entry);if(es.length>60)es=es.slice(es.length-60);
+  hist[ex.id]=es;
+  for(var j=0;j<ex.sets;j++){byId("r-"+ex.id+"-"+j).dataset.dirty=""}
+  byId("w-"+ex.id).dataset.dirty="";
+  var ok=saveLocal();
+  refreshAll();
+  flash(btn,ok?"Saved":"Could not save on this phone",ok);
+}
+function onDelete(ex,en){
+  hist[ex.id]=(hist[ex.id]||[]).filter(function(x){return x!==en});
+  if(!hist[ex.id].length)delete hist[ex.id];
+  saveLocal();refreshAll();
+}
+function flash(btn,text,ok){
+  btn.textContent=text;btn.classList.toggle("ok",ok);
+  setTimeout(function(){btn.textContent="Save";btn.classList.remove("ok")},1800);
+}
+
+/* ---------- rest timer ---------- */
+var tEnd=0,tInt=null;
+function startRest(ex){
+  tEnd=Date.now()+ex.restS*1000;
+  var box=byId("timer");box.hidden=false;box.classList.remove("go");
+  byId("tfor").textContent="Rest after "+ex.n;
+  if(tInt)clearInterval(tInt);
+  tick();tInt=setInterval(tick,250);
+}
+function tick(){
+  var left=Math.max(0,Math.ceil((tEnd-Date.now())/1000));
+  byId("tval").textContent=fmtSecs(left);
+  if(left<=0){clearInterval(tInt);tInt=null;byId("timer").classList.add("go");byId("tval").textContent="Go";try{if(navigator.vibrate)navigator.vibrate(200)}catch(e){}}
+}
+byId("tstop").addEventListener("click",function(){if(tInt)clearInterval(tInt);tInt=null;byId("timer").hidden=true});
+
+/* ---------- routing ---------- */
+function defaultView(){
+  var ws=weekStart();
+  for(var i=0;i<DAYS.length;i++){if(!dayDone(DAYS[i],ws))return DAYS[i].id}
+  return DAYS[0].id;
+}
+function showView(){
+  var h=(location.hash||"").replace(/^#/,"");
+  var v=VIEWS.indexOf(h)>=0?h:defaultView();
+  VIEWS.forEach(function(id){
+    byId("view-"+id).hidden=(id!==v);
+    byId("tab-"+id).setAttribute("aria-selected",id===v?"true":"false");
+  });
+  var tab=byId("tab-"+v);if(tab&&tab.scrollIntoView){try{tab.scrollIntoView({block:"nearest",inline:"nearest"})}catch(e){}}
+}
+window.addEventListener("hashchange",showView);
+
+var RULES_HTML=
+"<div class=\"dayhead\"><h2>Rules</h2><p class=\"meta\">The whole system on one screen</p></div>"+
+"<section><h3>Progress</h3><ul>"+
+"<li><b>Double progression.</b> Add reps until <b>every</b> set hits the top of the range at the target RIR. Then add the smallest step and restart at the bottom of the range.</li>"+
+"<li><b>Barbell:</b> bench +2.5 kg; RDL and hip thrust +5 kg, dropping to +2.5 kg once +5 stops working.</li>"+
+"<li><b>Dumbbell:</b> next pair up. If the jump is too big, use the heavier pair on set 1 only until it reaches the bottom of the range, then move the rest.</li>"+
+"<li><b>Cable:</b> next pin. If too big, switch to the single-arm version, or clip a small plate to the stack.</li>"+
+"<li><b>Small isolation</b> (raises, curls, calves): reps first, weight rarely. Staying at one weight for 3–6 weeks while reps climb is normal.</li>"+
+"<li><b>Progress</b> is any extra rep on any set at the same or better form. Aim for a rep or a step on each lift within two weeks.</li>"+
+"</ul></section>"+
+"<section><h3>Effort</h3><ul>"+
+"<li>RIR means reps in reserve: how many clean reps you had left when you stopped. Heavy compounds stop at 2. Accessories stop at 1–2. Only the last set of a curl, raise or calf raise goes to 0–1.</li>"+
+"<li>People usually guess one rep too conservative. If a set felt like RIR 2, it was probably 3. When bar speed slows sharply, you are 1–2 reps from failure.</li>"+
+"<li>Rest 2–3 min on the first lift of the day, 60–120 s on everything else. Supersets pair opposing muscles so neither loses rest.</li>"+
+"</ul></section>"+
+"<section><h3>Stall</h3><ul>"+
+"<li>One missed target: log it, repeat the weight next time. One miss is noise.</li>"+
+"<li>No rise in weight or total reps for 3 sessions: check sleep, protein and stress first. Then drop 5–10% and rebuild, or move 3 × 5–8 to 4 × 4–6 on a barbell lift, or swap a dumbbell or cable lift for a like-for-like variant for 6–12 weeks.</li>"+
+"<li>Protein floor: about 1.6 g per kg of bodyweight a day.</li>"+
+"</ul></section>"+
+"<section><h3>Bad day</h3><p>Same weights, stop at RIR 3, drop a set if needed. If even that is too much, do the first two exercises and leave. Showing up counts. Never miss twice in a row.</p></section>"+
+"<section><h3>Lighter week</h3><ul>"+
+"<li>Take one when two or more lifts have stalled for 2 sessions, joints ache, motivation drops sharply, or 6–8 weeks have passed without one.</li>"+
+"<li>How: same exercises, same weights, <b>half</b> the sets, stop at RIR 3–4.</li>"+
+"<li>Do not take a full week off as a planned deload. Holidays and illness count as your lighter week.</li>"+
+"</ul></section>"+
+"<section><h3>Keep it fixed</h3><ul>"+
+"<li>Main lifts stay the same for at least 3–6 months. You can only measure progress on a lift that stays the same.</li>"+
+"<li>Accessories may be swapped like for like every 6–12 weeks or when bored: cable fly for dumbbell fly, incline curl for a cable curl facing away from the stack.</li>"+
+"<li>Fixed days, fixed times, same order every session.</li>"+
+"</ul></section>"+
+"<section><h3>Three days instead</h3><p>Alternate two full-body sessions on Monday, Wednesday and Friday (A, B, A then B, A, B). <b>A:</b> bench 3 × 5–8, chest-supported row 3 × 8–12, RDL 3 × 6–10, goblet squat 3 × 8–15, lateral raise 2 × 12–20, EZ-bar curl 2 × 8–12 with overhead extension 2 × 10–15. <b>B:</b> incline dumbbell press 3 × 6–10, cable pulldown 3 × 10–15, Bulgarian split squat 3 × 6–10, seated cable leg curl 2 × 10–15, cable lateral raise 2 × 12–20, calf raise 3 × 8–15, incline curl 2 × 10–15 with pushdown 2 × 10–20. Log those lifts on the matching day tab.</p></section>";
+
+/* ---------- boot ---------- */
+loadLocal();buildTabs();buildDays();refreshAll();showView();
+if("serviceWorker" in navigator){try{navigator.serviceWorker.register("sw.js").catch(function(){})}catch(e){}}
+})();
+</script>
+</body>
+</html>
